@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <title>Tarefas de Estudo</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 30px auto;
+        }
+        input, select { padding: 6px; margin: 4px 0; }
+        li { margin: 8px 0; }
+        button { margin-left: 6px; }
+        .concluida { color: gray; text-decoration: line-through; }
+        #mensagem { color: darkred; }
+    </style>
+</head>
+<body>
+    <h1>Tarefas de Estudo</h1>
+
+    <h2>Cadastrar tarefa</h2>
+    <form id="formulario">
+        <input type="text" id="titulo" placeholder="Título">
+        <input type="text" id="disciplina" placeholder="Disciplina">
+        <input type="date" id="prazo">
+        <select id="prioridade">
+            <option value="1">Alta</option>
+            <option value="2" selected>Média</option>
+            <option value="3">Baixa</option>
+        </select>
+        <button type="submit">Cadastrar</button>
+    </form>
+    <p id="mensagem"></p>
+
+    <h2>Tarefas</h2>
+    <ul id="lista"></ul>
+
+    <script>
+        const API = "/api/tarefas/";
+        const NOMES_PRIORIDADE = { 1: "alta", 2: "média", 3: "baixa" };
+        const lista = document.getElementById("lista");
+        const formulario = document.getElementById("formulario");
+        const mensagem = document.getElementById("mensagem");
+
+        function formatarData(texto) {
+            const [ano, mes, dia] = texto.split("-");
+            return dia + "/" + mes + "/" + ano;
+        }
+
+        async function carregarTarefas() {
+            const resposta = await fetch(API);
+            const dados = await resposta.json();
+            lista.innerHTML = "";
+            for (const tarefa of dados.tarefas) {
+                const item = document.createElement("li");
+                item.textContent = tarefa.titulo + " - " + tarefa.disciplina
+                    + " (prazo: " + formatarData(tarefa.prazo)
+                    + ", prioridade " + NOMES_PRIORIDADE[tarefa.prioridade] + ")";
+                if (tarefa.concluida) {
+                    item.textContent += " [concluída]";
+                    item.className = "concluida";
+                }
+
+                const botaoConcluir = document.createElement("button");
+                botaoConcluir.textContent = tarefa.concluida ? "Reabrir" : "Concluir";
+                botaoConcluir.onclick = () => alterarConcluida(tarefa);
+
+                const botaoExcluir = document.createElement("button");
+                botaoExcluir.textContent = "Excluir";
+                botaoExcluir.onclick = () => excluirTarefa(tarefa.id);
+
+                item.append(botaoConcluir, botaoExcluir);
+                lista.appendChild(item);
+            }
+        }
+
+        formulario.addEventListener("submit", async (evento) => {
+            evento.preventDefault();
+            const novaTarefa = {
+                titulo: document.getElementById("titulo").value,
+                disciplina: document.getElementById("disciplina").value,
+                prazo: document.getElementById("prazo").value,
+                prioridade: Number(document.getElementById("prioridade").value),
+            };
+            const resposta = await fetch(API, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(novaTarefa),
+            });
+            if (resposta.status === 201) {
+                mensagem.textContent = "";
+                formulario.reset();
+                carregarTarefas();
+            } else {
+                const dados = await resposta.json();
+                mensagem.textContent = dados.erro;
+            }
+        });
+
+        async function alterarConcluida(tarefa) {
+            await fetch(API + tarefa.id + "/", {
+                method: "PUT",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ concluida: !tarefa.concluida }),
+            });
+            carregarTarefas();
+        }
+
+        async function excluirTarefa(id) {
+            if (!confirm("Excluir esta tarefa?")) {
+                return;
+            }
+            await fetch(API + id + "/", { method: "DELETE" });
+            carregarTarefas();
+        }
+
+        carregarTarefas();
+    </script>
+</body>
+</html>
